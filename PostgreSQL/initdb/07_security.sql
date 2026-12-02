@@ -29,7 +29,7 @@ AS $$
 $$;
 
 -- ===== app_read : lecture =====
-GRANT SELECT ON category, product, review,
+GRANT SELECT ON category, seller, product, review,
                 orders, order_items, payment, cart, cart_items,
                 v_order_summary, v_product_rating, mv_sales_by_category_month
     TO app_read;
@@ -42,15 +42,16 @@ GRANT EXECUTE ON FUNCTION app_current_customer(), calculate_order_total(INTEGER)
 
 -- ===== app_write : écriture applicative =====
 GRANT SELECT, INSERT, UPDATE ON customer TO app_write;
-GRANT INSERT, UPDATE ON orders, order_items, payment TO app_write;
+-- Les commandes, lignes, paiements et mouvements de stock ne sont pas modifiables directement.
+-- Les opérations métier passent par des procédures SECURITY DEFINER qui vérifient l'identité du client.
 GRANT INSERT, UPDATE, DELETE ON cart, cart_items, review TO app_write;
-GRANT UPDATE (stock_quantity) ON product TO app_write;   -- uniquement le stock, pas le prix
-GRANT INSERT ON order_status_audit, stock_audit TO app_write;
+-- Le stock est modifié uniquement par les procédures de commande / annulation contrôlées.
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_write;
 GRANT EXECUTE ON PROCEDURE create_order(INTEGER, INTEGER, INTEGER),
                            create_order_multi(INTEGER, order_line[], INTEGER),
                            pay_order(INTEGER, VARCHAR),
-                           cancel_order(INTEGER)
+                           cancel_order(INTEGER),
+                           register_customer(VARCHAR, VARCHAR, VARCHAR, VARCHAR, address_type, INTEGER)
     TO app_write;
 
 -- ===== app_admin =====
@@ -59,6 +60,7 @@ GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO app_admin;
 GRANT EXECUTE ON ALL ROUTINES IN SCHEMA public TO app_admin;
 
 -- ===== Row-Level Security : chaque client ne voit que ses données =====
+ALTER TABLE customer    ENABLE ROW LEVEL SECURITY;
 ALTER TABLE orders      ENABLE ROW LEVEL SECURITY;
 ALTER TABLE order_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE payment     ENABLE ROW LEVEL SECURITY;
@@ -66,6 +68,10 @@ ALTER TABLE cart        ENABLE ROW LEVEL SECURITY;
 ALTER TABLE cart_items  ENABLE ROW LEVEL SECURITY;
 
 -- Les policies visent app_read ; app_write et app_admin en héritent par appartenance de rôle.
+CREATE POLICY customer_own ON customer FOR ALL TO app_read
+    USING (customer_id = app_current_customer())
+    WITH CHECK (customer_id = app_current_customer());
+
 CREATE POLICY orders_own ON orders FOR ALL TO app_read
     USING (customer_id = app_current_customer())
     WITH CHECK (customer_id = app_current_customer());
@@ -86,7 +92,20 @@ CREATE POLICY cart_items_own ON cart_items FOR ALL TO app_read
     USING (EXISTS (SELECT 1 FROM cart c WHERE c.cart_id = cart_items.cart_id))
     WITH CHECK (EXISTS (SELECT 1 FROM cart c WHERE c.cart_id = cart_items.cart_id));
 
+-- review : lecture pour tous, écriture limitée à ses propres avis
+ALTER TABLE review ENABLE ROW LEVEL SECURITY;
+CREATE POLICY review_read       ON review FOR SELECT TO app_read  USING (true);
+CREATE POLICY review_own_insert ON review FOR INSERT TO app_write WITH CHECK (customer_id = app_current_customer());
+CREATE POLICY review_own_update ON review FOR UPDATE TO app_write USING (customer_id = app_current_customer())
+                                                                  WITH CHECK (customer_id = app_current_customer());
+CREATE POLICY review_own_delete ON review FOR DELETE TO app_write USING (customer_id = app_current_customer());
+CREATE POLICY review_admin      ON review FOR ALL TO app_admin USING (true) WITH CHECK (true);
+
+-- Note : le propriétaire des tables (student, superuser dans le lab) contourne toujours la RLS ;
+-- c'est pourquoi les démos utilisent SET ROLE vers app_read / app_write / app_admin.
+
 -- L'administrateur voit tout
+CREATE POLICY customer_admin    ON customer    FOR ALL TO app_admin USING (true) WITH CHECK (true);
 CREATE POLICY orders_admin      ON orders      FOR ALL TO app_admin USING (true) WITH CHECK (true);
 CREATE POLICY order_items_admin ON order_items FOR ALL TO app_admin USING (true) WITH CHECK (true);
 CREATE POLICY payment_admin     ON payment     FOR ALL TO app_admin USING (true) WITH CHECK (true);

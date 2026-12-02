@@ -16,6 +16,14 @@ CREATE TABLE category (
     description TEXT
 );
 
+-- 2b. SELLER TABLE (place de marché multi-vendeurs)
+CREATE TABLE seller (
+    seller_id SERIAL PRIMARY KEY,
+    name VARCHAR(100) UNIQUE NOT NULL,
+    city VARCHAR(50) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- 3. PRODUCT TABLE
 CREATE TABLE product (
     product_id SERIAL PRIMARY KEY,
@@ -25,11 +33,14 @@ CREATE TABLE product (
     stock_quantity INTEGER NOT NULL DEFAULT 0
         CHECK (stock_quantity >= 0),
     category_id INTEGER NOT NULL,
+    seller_id INTEGER NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     tags TEXT[] DEFAULT '{}',
 
     FOREIGN KEY (category_id)
-        REFERENCES category(category_id)
+        REFERENCES category(category_id),
+    FOREIGN KEY (seller_id)
+        REFERENCES seller(seller_id)
 );
 
 -- 4. CART TABLE
@@ -115,24 +126,27 @@ CREATE TABLE review (
 -- Le parent porte les colonnes communes ; chaque fille ajoute ses colonnes propres.
 -- SELECT * FROM audit_log   -> lit parent + filles
 -- SELECT * FROM ONLY audit_log -> lit uniquement le parent
--- (Les PK / FK ne sont pas héritées : justification dans le rapport, section 4.)
+-- changed_by = SESSION_USER (le compte connecté) : CURRENT_USER donnerait le propriétaire des fonctions SECURITY DEFINER.
+-- Les PK sont déclarées explicitement sur le parent et chaque fille : elles ne sont pas héritées.
 CREATE TABLE audit_log (
-    audit_id BIGSERIAL,
+    audit_id BIGSERIAL PRIMARY KEY,
     table_name VARCHAR(50) NOT NULL,
     operation VARCHAR(10) NOT NULL,
     changed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    changed_by VARCHAR(63) NOT NULL DEFAULT CURRENT_USER,
+    changed_by VARCHAR(63) NOT NULL DEFAULT SESSION_USER,
     details JSONB
 );
 
 CREATE TABLE order_status_audit (
     order_id INTEGER NOT NULL,
     old_status VARCHAR(30),
-    new_status VARCHAR(30) NOT NULL
+    new_status VARCHAR(30) NOT NULL,
+    CONSTRAINT order_status_audit_pk PRIMARY KEY (audit_id)
 ) INHERITS (audit_log);
 
 CREATE TABLE stock_audit (
     product_id INTEGER NOT NULL,
     old_qty INTEGER NOT NULL,
-    new_qty INTEGER NOT NULL
+    new_qty INTEGER NOT NULL,
+    CONSTRAINT stock_audit_pk PRIMARY KEY (audit_id)
 ) INHERITS (audit_log);
