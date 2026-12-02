@@ -6,7 +6,7 @@ E-commerce marketplace: **PostgreSQL** (object-relational core, transactions, se
 ## Project structure
 
 ```text
-├── docker-compose.yml
+├── docker-compose.yaml
 ├── postgres/initdb/          # run automatically, in alphabetical order, on a fresh volume
 │   ├── 01_types.sql          # composite types (address_type, order_line)
 │   ├── 02_schema.sql         # 13 tables, constraints, inheritance (audit_log + 2 children)
@@ -72,3 +72,4 @@ docker exec -it advdb-postgres psql -U student -d advdb
 - **Critical operation**: stock decrement is one conditional `UPDATE` (`WHERE stock_quantity >= qty`) — prevents the *lost update* / overselling anomaly under `READ COMMITTED`; multi-product orders lock products in `product_id` order to avoid deadlocks. See `report/report.md` §4 and `demo/concurrency_demo.sh`.
 - **RLS** relies on `SET app.customer_id = '<id>'` set by the application after authentication. Customer-scoped procedures use `SECURITY DEFINER` with a fixed `search_path` and re-check this identity; app_write cannot directly modify orders, order items, payments or stock.
 - Demo accounts (course lab only): `reader_user/reader`, `writer_user/writer`, `admin_user/admin`.
+
