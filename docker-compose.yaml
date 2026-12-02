@@ -4,7 +4,7 @@ services:
   postgres:
     image: postgres:18
     profiles: ["sql"]
-    container_name: ecom-postgres
+    container_name: advdb-postgres
     environment:
       POSTGRES_USER: student
       POSTGRES_PASSWORD: student
@@ -23,7 +23,7 @@ services:
   mongo:
     image: mongo:8
     profiles: ["doc"]
-    container_name: ecom-mongo
+    container_name: advdb-mongo
     environment:
       MONGO_INITDB_ROOT_USERNAME: student
       MONGO_INITDB_ROOT_PASSWORD: student
