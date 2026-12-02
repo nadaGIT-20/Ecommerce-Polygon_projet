@@ -58,3 +58,70 @@ function specsFor(i, cat) {
     age_min: (i % 4) * 3
   };
 }
+function buildProduct(i) {
+  const cat = 1 + ((i - 1) % 20);
+  const tags = [TAGS[i % 10], TAGS[(i * 3 + 1) % 10]];
+  if (i % 100 === 0) tags.push("edition-limitee");
+
+  const reviews = [];
+  for (let k = 0; k < (i % 4); k++) {
+    const rating = 1 + ((i + 3 * k) % 5);
+    reviews.push({
+      customer_id: ((i * 31 + k * 17) % N_CUSTOMERS) + 1,
+      rating: rating,
+      comment: COMMENTS[(i + 3 * k) % 5],
+      review_date: new Date(D2025 + ((i * 13 + k * 7) % 600) * DAY)
+    });
+  }
+  const sum = reviews.reduce((s, r) => s + r.rating, 0);
+
+  return {
+    _id: i,                                   // = product_id PostgreSQL
+    name: NOUNS[cat - 1] + " " + ADJ[i % 8] + " " + i,
+    description: "Description du produit " + i,
+    price: (500 + (i * 7919) % 99500) / 100,
+    stock_quantity: 10 + (i * 13) % 190,
+    category: { id: cat, name: CATS[cat - 1] },
+    seller: { id: 1 + (i % 50), name: "Boutique " + (1 + (i % 50)), city: CITIES[(1 + (i % 50)) % 8] },
+    tags: tags,
+    specs: specsFor(i, cat),
+    reviews: reviews,
+    rating: { count: reviews.length, avg: reviews.length ? Math.round(sum / reviews.length * 100) / 100 : null },
+    created_at: new Date(D2025 + (i % 500) * DAY)
+  };
+}
+
+// Validation de schéma (JSON Schema) : champs communs obligatoires, specs libres
+db.createCollection("product_catalog", {
+  validator: {
+    $jsonSchema: {
+      bsonType: "object",
+      required: ["_id", "name", "price", "stock_quantity", "category", "seller", "tags", "specs"],
+      properties: {
+        price: { bsonType: ["double", "int"], minimum: 0 },
+        stock_quantity: { bsonType: "int", minimum: 0 },
+        category: { bsonType: "object", required: ["id", "name"] },
+        tags: { bsonType: "array", items: { bsonType: "string" } },
+        specs: { bsonType: "object" },
+        reviews: { bsonType: "array" }
+      }
+    }
+  }
+});
+
+let batch = [];
+for (let i = 1; i <= N_PRODUCTS; i++) {
+  batch.push(buildProduct(i));
+  if (batch.length === 1000) { db.product_catalog.insertMany(batch); batch = []; }
+}
+if (batch.length) db.product_catalog.insertMany(batch);
+
+// Index
+db.product_catalog.createIndex({ "category.id": 1, price: 1 });
+db.product_catalog.createIndex({ tags: 1 });                 // index multikey sur le tableau
+db.product_catalog.createIndex({ "specs.brand": 1 });
+db.product_catalog.createIndex({ "seller.id": 1 });
+db.product_catalog.createIndex({ stock_quantity: 1 });
+db.product_catalog.createIndex({ name: "text" });
+
+print("product_catalog : " + db.product_catalog.countDocuments() + " documents");
